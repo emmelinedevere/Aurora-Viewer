@@ -288,10 +288,21 @@ pub fn bottom(
     let ctx = ui.ctx().clone();
     let screen = ui.max_rect();
     let display = crate::ui::toolbar::structure::Display::for_bar(&ctx, row.bar, toolbar_settings.buttons(layout), row.editing);
-    let buttons = display.buttons();
     let legacy_chat = !toolbar_settings.chat_composed;
     let chat_space = legacy_chat;
     let style = row.style;
+    let room = (screen.width() - MARGIN * 2.0 - if chat_space { default_chat_width(screen) + AFTER_CHAT } else { 0.0 }).max(0.0);
+    let shown_buttons = super::chrome::allocate_buttons(
+        &ctx,
+        display.buttons(),
+        style,
+        room,
+        row.editing,
+        button_size(screen),
+        BUTTON_ICON,
+        DOCK_MIC_W,
+    );
+    let buttons = shown_buttons.as_slice();
     // the conversations' thumbnails as high as the chat island's button
     let thumb = |button: f32| button - 4.0;
     let fixed: Vec<_> = buttons
@@ -1012,31 +1023,20 @@ mod tests {
         assert!(buttons > g.dock.width() - PAD * 2.0, "{g:?}");
     }
 
-    /// A plain mouse wheel scrolls the dock's buttons in a narrow window,
-    /// without Shift (#4001).
+    /// A narrow screen drops the dock's lowest-priority buttons before it
+    /// has to scroll them (#2737, priority bars): the high-priority commands
+    /// stay visible and the dock remains on screen.
     #[test]
-    fn a_plain_wheel_scrolls_the_dock() {
+    fn a_narrow_dock_keeps_its_high_priority_buttons() {
         let mut bench = Bench::new();
         bench.screen_width = 480.0;
         bench.frame(vec![]);
         bench.frame(vec![]);
-        let at = geometry(screen(480.0), 0.0, 17, true).dock.center();
-        bench.frame(vec![egui::Event::PointerMoved(at)]);
-        bench.frame(vec![egui::Event::MouseWheel {
-            unit: egui::MouseWheelUnit::Point,
-            delta: egui::vec2(0.0, -80.0),
-            phase: egui::TouchPhase::Move,
-            source: egui::MouseWheelSource::Unknown,
-            modifiers: Default::default(),
-        }]);
-        for _ in 0..4 {
-            bench.frame(vec![]);
-        }
-        let offset = bench
-            .ctx
-            .data(|d| d.get_temp::<f32>(Id::unique("dock_scroll_offset")))
-            .unwrap_or(0.0);
-        assert!(offset > 0.0, "the wheel moved the dock: {offset}");
+        let visible = |command: &str| bench.ctx.read_response(crate::ui::bars::tool_button_id(command)).is_some();
+        assert!(visible("preferences"), "preferences outranks the other dock commands");
+        assert!(visible("people"), "people stays visible");
+        assert!(!visible("director"), "director gives way first");
+        assert!(!visible("vr_view"), "a low-priority button leaves the narrow dock");
     }
 
     /// A wide chat island pushes the dock right; the dock never leaves the

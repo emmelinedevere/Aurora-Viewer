@@ -190,7 +190,7 @@ impl Display {
         let shown = root.then(|| super::drop_preview::shown_buttons(ctx, bar)).flatten();
         let buttons = shown.as_deref().unwrap_or(original);
         let commands = BLOCKS;
-        let visibility = commands.map(|command| crate::ui::bars::chrome::width(ctx, command) != Some(0.0));
+        let visibility = commands.map(|command| crate::ui::bars::chrome::present(ctx, command));
         let settings = super::appearance::settings(ctx);
         // what a shortcut hid: a floating block's button, a fixed block of a
         // bar; editing shows them

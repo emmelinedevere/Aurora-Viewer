@@ -474,7 +474,18 @@ pub fn top(
     }
     if settings.address_visible.unwrap_or(true) {
         area(&ctx, p, "place", place_rect, |ui| {
-            if let Some(a) = super::place::island(ui, p, icons, panels, st, place_rect, detail, place_compact) {
+            if let Some(a) = super::place::island(
+                ui,
+                p,
+                icons,
+                panels,
+                st,
+                place_rect,
+                detail,
+                detail,
+                place_compact,
+                super::place::Parts::default(),
+            ) {
                 action = a;
             }
         });

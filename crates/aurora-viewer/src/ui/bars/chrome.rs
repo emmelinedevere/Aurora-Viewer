@@ -13,22 +13,57 @@
 //! slots afterwards. This keeps a single toolbar layout on every edge while the
 //! original navigation, audio and notification widgets keep their live state.
 
-use super::{BarAction, BellState, StatusInfo, islands};
+use std::collections::HashMap;
+
+use super::{BarAction, BellState, StatusInfo, islands, responsive};
 use crate::theme::Palette;
 use crate::ui::{
     Panels,
     icons::Icons,
     skin::ToolButton,
-    toolbar::{Bar, Style, ToolbarSettings, ToolbarUi, structure},
+    toolbar::{Bar, Style, ToolbarSettings, ToolbarUi, priority, structure},
 };
 use egui::{Id, Rect, Vec2};
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum BlockMode {
+    #[default]
+    Full,
+    Compact,
+    Hidden,
+}
+
+#[derive(Clone, Copy, Debug)]
+enum PlaceRole {
+    Nav,
+    Info,
+    Rights,
+    Star,
+}
+
+/// Widths used before the first frame's `prepare`.
+const FALLBACK_WIDTHS: [f32; 15] = [
+    220.0, 112.0, 360.0, 28.0, 0.0, 42.0, 80.0, 110.0, 70.0, 50.0, 80.0, 36.0, 36.0, 36.0, 380.0,
+];
+
+struct Candidate {
+    output: usize,
+    leaf: responsive::Leaf,
+    place: Option<PlaceRole>,
+}
 
 #[derive(Clone, Default)]
 struct Metrics {
     widths: [f32; structure::BLOCKS.len()],
-    /// The same blocks in a narrow top row: the account's picture alone,
-    /// the first system readout, no balance (#2737).
+    /// The same blocks in their compact state.
     compact_widths: [f32; structure::BLOCKS.len()],
+    /// What the priority allocator chose for this bar frame.
+    selection: HashMap<String, BlockMode>,
+    place_leaves: Option<super::place::ResponsiveWidths>,
+    place_parts: Option<super::place::Parts>,
+    place_detail: Option<super::place::Detail>,
+    place_rights_detail: Option<super::place::Detail>,
+    place_width: f32,
     active: bool,
     editing: bool,
     conversations_vertical: bool,
@@ -108,16 +143,6 @@ fn metrics_id() -> Id {
     Id::unique("toolbar_chrome_metrics")
 }
 
-/// Whether the top row is being laid out compact this frame (#2737).
-fn compact_id() -> Id {
-    Id::unique("toolbar_top_compact")
-}
-
-/// Say whether the top row is compact while it is laid out: the blocks
-/// take the compact widths and the slots remember it for their drawing.
-pub(super) fn set_top_compact(ctx: &egui::Context, compact: bool) {
-    ctx.data_mut(|data| data.insert_temp(compact_id(), compact));
-}
 fn slots_id() -> Id {
     Id::unique("toolbar_chrome_slots")
 }
@@ -240,12 +265,19 @@ pub fn prepare(ui: &egui::Ui, p: &Palette, st: &StatusInfo, settings: &ToolbarSe
             compact_widths[first] = widths[first];
         }
     }
+    let place_leaves = Some(super::place::responsive_widths(ui, st));
     ui.ctx().data_mut(|data| {
         data.insert_temp(
             metrics_id(),
             Metrics {
                 widths,
                 compact_widths,
+                selection: HashMap::new(),
+                place_leaves,
+                place_parts: None,
+                place_detail: None,
+                place_rights_detail: None,
+                place_width: 0.0,
                 active: settings.composed,
                 editing,
                 conversations_vertical,
@@ -268,27 +300,299 @@ pub fn place_natural(ctx: &egui::Context) -> f32 {
         .map_or(0.0, |metrics| metrics.place_natural)
 }
 
+fn base_widths(ctx: &egui::Context, command: &str) -> Option<(f32, f32)> {
+    let i = index(command)?;
+    let metrics = ctx.data(|data| data.get_temp::<Metrics>(metrics_id()))?;
+    if metrics.editing && metrics.widths[i] == 0.0 {
+        let width = if i == 4 && metrics.conversations_vertical {
+            islands::HEIGHT
+        } else {
+            100.0
+        };
+        return Some((width, width));
+    }
+    Some((metrics.widths[i], metrics.compact_widths[i]))
+}
+
 pub fn width(ctx: &egui::Context, command: &str) -> Option<f32> {
     let i = index(command)?;
-    let compact = ctx.data(|data| data.get_temp::<bool>(compact_id()).unwrap_or(false));
-    Some(ctx.data(|data| data.get_temp::<Metrics>(metrics_id())).map_or(
-        [
-            220.0, 112.0, 360.0, 28.0, 0.0, 42.0, 80.0, 110.0, 70.0, 50.0, 80.0, 36.0, 36.0, 36.0, 380.0,
-        ][i],
-        |metrics| {
-            if metrics.editing && metrics.widths[i] == 0.0 {
-                if i == 4 && metrics.conversations_vertical {
-                    islands::HEIGHT
+    Some(
+        ctx.data(|data| data.get_temp::<Metrics>(metrics_id()))
+            .map_or(FALLBACK_WIDTHS[i], |metrics| {
+                if metrics.editing && metrics.widths[i] == 0.0 {
+                    if i == 4 && metrics.conversations_vertical {
+                        islands::HEIGHT
+                    } else {
+                        100.0
+                    }
                 } else {
-                    100.0
+                    match metrics.selection.get(command).copied().unwrap_or_default() {
+                        BlockMode::Hidden => 0.0,
+                        BlockMode::Compact => metrics.compact_widths[i],
+                        BlockMode::Full if command == "bar_navigation" && metrics.place_width > 0.0 => metrics.place_width,
+                        BlockMode::Full => metrics.widths[i],
+                    }
                 }
-            } else if compact {
-                metrics.compact_widths[i]
-            } else {
-                metrics.widths[i]
-            }
-        },
+            }),
+    )
+}
+
+/// Whether a chrome block is configured on this bar, independently of the
+/// priority allocator's choice for this frame. `Display` uses this to know
+/// which saved block commands are real before widths are allocated, so a
+/// hidden block can come back when the bar widens again.
+pub fn present(ctx: &egui::Context, command: &str) -> bool {
+    let Some(i) = index(command) else {
+        return true;
+    };
+    let Some(metrics) = ctx.data(|data| data.get_temp::<Metrics>(metrics_id())) else {
+        return FALLBACK_WIDTHS[i] > 0.0;
+    };
+    metrics.editing && metrics.widths[i] == 0.0 || metrics.widths[i] > 0.0
+}
+
+pub(super) fn place_choice(ctx: &egui::Context) -> Option<(super::place::Parts, super::place::Detail, super::place::Detail)> {
+    let metrics = ctx.data(|data| data.get_temp::<Metrics>(metrics_id()))?;
+    Some((
+        metrics.place_parts?,
+        metrics.place_detail.unwrap_or_default(),
+        metrics.place_rights_detail.unwrap_or_default(),
     ))
+}
+
+fn clean_gaps(buttons: &[ToolButton], visible: &[bool]) -> Vec<ToolButton> {
+    let is_gap = |command: &str| structure::is_separator(command) || structure::is_divider(command);
+    let mut out = Vec::new();
+    let mut gap = None;
+    for (button, shown) in buttons.iter().zip(visible) {
+        if !*shown {
+            continue;
+        }
+        if is_gap(&button.command) {
+            if !out.is_empty() && gap.is_none() {
+                gap = Some(button.clone());
+            }
+            continue;
+        }
+        if let Some(gap) = gap.take() {
+            out.push(gap);
+        }
+        out.push(button.clone());
+    }
+    out
+}
+
+/// Choose the visible buttons of a bar by compiled-in priority and record
+/// the block states for `chrome::show`. Returns the buttons left in their
+/// saved order, with separators cleaned around hidden controls.
+pub fn allocate_buttons(
+    ctx: &egui::Context,
+    buttons: &[ToolButton],
+    style: Style,
+    room: f32,
+    editing: bool,
+    square: f32,
+    icon: f32,
+    mic: f32,
+) -> Vec<ToolButton> {
+    if editing || ToolbarUi::dragging(ctx) || ToolbarUi::editing(ctx) || buttons.is_empty() {
+        ctx.data_mut(|data| {
+            let metrics = data.get_temp_mut_or_default::<Metrics>(metrics_id());
+            for button in buttons {
+                if structure::is_block(&button.command) {
+                    metrics.selection.insert(button.command.clone(), BlockMode::Full);
+                }
+            }
+        });
+        return buttons.to_vec();
+    }
+    let place_leaves = ctx
+        .data(|data| data.get_temp::<Metrics>(metrics_id()))
+        .and_then(|metrics| metrics.place_leaves);
+    let mut candidates: Vec<Candidate> = Vec::new();
+    let mut place_output = None;
+    for (index, button) in buttons.iter().enumerate() {
+        if structure::is_separator(&button.command) || structure::is_divider(&button.command) {
+            continue;
+        }
+        if button.command == "bar_navigation"
+            && let Some(widths) = place_leaves
+        {
+            place_output = Some(index);
+            if widths.nav > 0.0 {
+                candidates.push(Candidate {
+                    output: index,
+                    leaf: responsive::Leaf::new(priority::leaf("place.nav"), [widths.nav]),
+                    place: Some(PlaceRole::Nav),
+                });
+            }
+            if widths.info[0] > 0.0 {
+                candidates.push(Candidate {
+                    output: index,
+                    leaf: responsive::Leaf::new(priority::leaf("place.info"), widths.info),
+                    place: Some(PlaceRole::Info),
+                });
+            }
+            if widths.rights[0] > 0.0 {
+                let rights = if widths.rights[1] < widths.rights[0] {
+                    vec![widths.rights[0], widths.rights[1]]
+                } else {
+                    vec![widths.rights[0]]
+                };
+                candidates.push(Candidate {
+                    output: index,
+                    leaf: responsive::Leaf::new(priority::leaf("place.rights"), rights),
+                    place: Some(PlaceRole::Rights),
+                });
+            }
+            if widths.star > 0.0 {
+                candidates.push(Candidate {
+                    output: index,
+                    leaf: responsive::Leaf::new(priority::leaf("place.star"), [widths.star]),
+                    place: Some(PlaceRole::Star),
+                });
+            }
+            continue;
+        }
+        let leaf = if structure::is_block(&button.command) {
+            let (full, compact) = base_widths(ctx, &button.command).unwrap_or((0.0, 0.0));
+            let widths = if compact > 0.0 && compact < full - 0.5 {
+                vec![full, compact]
+            } else {
+                vec![full]
+            };
+            let leaf = responsive::Leaf::new(priority::command(&button.command), widths);
+            if priority::essential(&button.command) {
+                leaf.essential()
+            } else {
+                leaf
+            }
+        } else {
+            let width = super::natural_width(ctx, button, style.mode, square, icon, mic);
+            let leaf = responsive::Leaf::new(priority::command(&button.command), [width]);
+            if priority::essential(&button.command) {
+                leaf.essential()
+            } else {
+                leaf
+            }
+        };
+        candidates.push(Candidate {
+            output: index,
+            leaf,
+            place: None,
+        });
+    }
+    let leaves: Vec<_> = candidates.iter().map(|candidate| candidate.leaf.clone()).collect();
+    let mut plan = responsive::allocate(&leaves, room, islands::GAP);
+    loop {
+        let mut tops: Vec<bool> = buttons
+            .iter()
+            .map(|button| structure::is_separator(&button.command) || structure::is_divider(&button.command))
+            .collect();
+        for (index, candidate) in candidates.iter().enumerate() {
+            if plan.visible(&candidate.leaf, index) {
+                tops[candidate.output] = true;
+            }
+        }
+        let cleaned = clean_gaps(buttons, &tops);
+        let extra: f32 = cleaned
+            .iter()
+            .filter(|button| structure::is_separator(&button.command) || structure::is_divider(&button.command))
+            .map(|button| super::natural_width(ctx, button, style.mode, square, icon, mic) + islands::GAP)
+            .sum();
+        if plan.total(&leaves, islands::GAP) + extra <= room + 0.5 {
+            break;
+        }
+        if !plan.degrade(&leaves) {
+            break;
+        }
+    }
+    let mut shown: Vec<bool> = buttons
+        .iter()
+        .map(|button| structure::is_separator(&button.command) || structure::is_divider(&button.command))
+        .collect();
+    let mut selection = HashMap::new();
+    let mut place_parts = super::place::Parts {
+        nav: false,
+        info: false,
+        rights: false,
+        star: false,
+    };
+    let mut place_detail = super::place::Detail::Bare;
+    let mut place_rights_detail = super::place::Detail::Bare;
+    let mut place_width = 0.0;
+    let mut place_leaves_shown = 0usize;
+    for (index, candidate) in candidates.iter().enumerate() {
+        let visible = plan.visible(&candidate.leaf, index);
+        let command = &buttons[candidate.output].command;
+        if let Some(role) = candidate.place {
+            if visible {
+                shown[candidate.output] = true;
+                place_leaves_shown += 1;
+                place_width += plan.width(&candidate.leaf, index);
+                match role {
+                    PlaceRole::Nav => place_parts.nav = true,
+                    PlaceRole::Info => {
+                        place_parts.info = true;
+                        place_detail = if plan.states[index] == 0 {
+                            super::place::Detail::AllNamed
+                        } else {
+                            super::place::Detail::Bare
+                        };
+                    }
+                    PlaceRole::Rights => {
+                        place_parts.rights = true;
+                        place_rights_detail = if plan.states[index] == 0 && candidate.leaf.widths.len() > 1 {
+                            super::place::Detail::AllNamed
+                        } else {
+                            super::place::Detail::Bare
+                        };
+                    }
+                    PlaceRole::Star => place_parts.star = true,
+                }
+            }
+            continue;
+        }
+        if visible {
+            shown[candidate.output] = true;
+            if structure::is_block(command) {
+                selection.insert(
+                    command.clone(),
+                    if plan.states[index] == 0 {
+                        BlockMode::Full
+                    } else {
+                        BlockMode::Compact
+                    },
+                );
+            }
+        } else if structure::is_block(command) {
+            selection.insert(command.clone(), BlockMode::Hidden);
+        }
+    }
+    if let Some(_index) = place_output {
+        if place_leaves_shown > 0 {
+            selection.insert("bar_navigation".into(), BlockMode::Full);
+            place_width += super::islands::GAP * place_leaves_shown.saturating_sub(1) as f32;
+        } else {
+            selection.insert("bar_navigation".into(), BlockMode::Hidden);
+        }
+    }
+    let out = clean_gaps(buttons, &shown);
+    ctx.data_mut(|data| {
+        let metrics = data.get_temp_mut_or_default::<Metrics>(metrics_id());
+        metrics.selection.extend(selection);
+        if place_output.is_some() {
+            metrics.place_parts = (place_leaves_shown > 0).then_some(place_parts);
+            metrics.place_detail = (place_leaves_shown > 0).then_some(place_detail);
+            metrics.place_rights_detail = (place_leaves_shown > 0).then_some(place_rights_detail);
+            metrics.place_width = place_width;
+        }
+    });
+    out
+}
+
+pub fn allocate_top(ctx: &egui::Context, buttons: &[ToolButton], style: Style, room: f32, editing: bool) -> Vec<ToolButton> {
+    allocate_buttons(ctx, buttons, style, room, editing, islands::SLOT, islands::ICON, 38.0)
 }
 
 pub fn height(ctx: &egui::Context, command: &str) -> f32 {
@@ -347,6 +651,11 @@ pub(super) fn register_at(ui: &egui::Ui, button: &ToolButton, row: &super::Row, 
             .data(|data| data.get_temp::<Metrics>(metrics_id()))
             .is_some_and(|metrics| metrics.widths[i] == 0.0)
     });
+    let compact = ui.ctx().data(|data| {
+        data.get_temp::<Metrics>(metrics_id())
+            .and_then(|metrics| metrics.selection.get(&button.command).copied())
+            == Some(BlockMode::Compact)
+    });
     let slot = Slot {
         button: button.clone(),
         rect,
@@ -357,7 +666,7 @@ pub(super) fn register_at(ui: &egui::Ui, button: &ToolButton, row: &super::Row, 
         locked: row.locked,
         placeholder,
         floating: row.floating,
-        compact: ui.ctx().data(|data| data.get_temp::<bool>(compact_id()).unwrap_or(false)),
+        compact,
     };
     ui.ctx()
         .data_mut(|data| data.get_temp_mut_or_default::<Vec<Slot>>(slots_id()).push(slot));
@@ -706,8 +1015,14 @@ pub fn show(
             .then(|| crate::ui::toolbar::native_context::Scope::new(child.ctx(), &slot.button.command));
         match slot.button.command.as_str() {
             "bar_navigation" => {
-                let (rect, detail, compact) = super::place::layout(&child, st, slot.rect);
-                if let Some(next) = super::place::island(&mut child, p, icons, panels, st, rect, detail, compact) {
+                let (rect, detail, rights_detail, compact, parts) = if let Some((parts, detail, rights_detail)) = place_choice(child.ctx())
+                {
+                    (slot.rect, detail, rights_detail, false, parts)
+                } else {
+                    let (rect, detail, compact) = super::place::layout(&child, st, slot.rect);
+                    (rect, detail, detail, compact, super::place::Parts::default())
+                };
+                if let Some(next) = super::place::island(&mut child, p, icons, panels, st, rect, detail, rights_detail, compact, parts) {
                     action = next;
                 }
                 if st.favorites.access == crate::settings::FavoritesAccess::Row {

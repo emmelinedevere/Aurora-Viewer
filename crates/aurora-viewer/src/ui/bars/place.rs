@@ -61,12 +61,44 @@ pub(super) const COMPACT_WIDTH: f32 = PAD * 2.0 + BADGE + LOC_GAP * 2.0 + COMPAC
 /// How much the place island says, from the most to the least: every right
 /// named, the forbidden ones named, the position, the parcel and the region
 /// only. Each one drops what the previous one had when the room lacks.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Detail {
     AllNamed,
     ForbiddenNamed,
     Position,
+    #[default]
     Bare,
+}
+
+/// Which parts of the place island the priority allocator kept.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Parts {
+    pub nav: bool,
+    pub info: bool,
+    pub rights: bool,
+    pub star: bool,
+}
+
+impl Default for Parts {
+    fn default() -> Self {
+        Self {
+            nav: true,
+            info: true,
+            rights: true,
+            star: true,
+        }
+    }
+}
+
+/// Width variants of the place island's independent leaves.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct ResponsiveWidths {
+    pub nav: f32,
+    pub info: [f32; 2],
+    /// Rights at their named width (if names are enabled) and bare, with the
+    /// island's right padding.
+    pub rights: [f32; 2],
+    pub star: f32,
 }
 
 /// The widths the choice needs, measured once per frame.
@@ -246,6 +278,40 @@ fn measure(ui: &egui::Ui, st: &StatusInfo) -> Widths {
     }
 }
 
+/// Widths of the independent place leaves for the priority allocator.
+pub fn responsive_widths(ui: &egui::Ui, st: &StatusInfo) -> ResponsiveWidths {
+    let widths = measure(ui, st);
+    let favorites = if st.favorites.access == crate::settings::FavoritesAccess::Menu {
+        super::favorites::PLACE_BUTTON_W + GAP
+    } else {
+        0.0
+    };
+    // Each leaf is the space between the allocator's gaps: the island's
+    // interior gaps are measured here, and the gap to the next leaf comes
+    // from `responsive::allocate`.
+    let nav = PAD + SLOT * 3.0 + GAP * 2.0 + favorites;
+    // The text keeps BEFORE_RIGHTS before the next leaf; the allocator adds
+    // the one GAP that is part of that distance.
+    let info_base = LOC_LEFT + BADGE + LOC_GAP * 2.0 + BEFORE_RIGHTS - GAP;
+    let info_full = info_base + widths.parcel + widths.region_position;
+    let info_bare = info_base + widths.parcel + widths.region;
+    let bare = rights_width(ui, &st.parcel_icons, Detail::Bare) + if st.parcel_icons.is_empty() { 0.0 } else { LOC_RIGHT };
+    let rights = if st.parcel_icons.is_empty() {
+        [0.0, 0.0]
+    } else if st.islands.rights_text {
+        [rights_width(ui, &st.parcel_icons, Detail::AllNamed) + LOC_RIGHT, bare]
+    } else {
+        [bare, bare]
+    };
+    let star = SLOT + PAD;
+    ResponsiveWidths {
+        nav,
+        info: [info_full, info_bare],
+        rights,
+        star,
+    }
+}
+
 /// The place island's rectangle in `span` (the room between the menu and
 /// the account islands), what it shows there, and whether it turns compact:
 /// the rating and one cut line of the place, then a menu button for the
@@ -295,10 +361,15 @@ pub fn island(
     st: &StatusInfo,
     rect: Rect,
     detail: Detail,
+    rights_detail: Detail,
     compact: bool,
+    parts: Parts,
 ) -> Option<BarAction> {
     if compact {
         return compact_island(ui, p, icons, panels, st, rect);
+    }
+    if !parts.nav && !parts.info && !parts.rights && !parts.star {
+        return None;
     }
     let mut action = None;
     let top = rect.center().y - SLOT / 2.0;
@@ -315,64 +386,72 @@ pub fn island(
         ui.ctx().data_mut(|d| d.insert_temp(id, open));
     }
 
-    let mut x = rect.left() + PAD;
-    let mut next = |w: f32| {
-        let r = Rect::from_min_size(Pos2::new(x, top), Vec2::new(w, SLOT));
-        x += w + GAP;
-        r
-    };
-    // back / forward through the teleport history, home
-    // (held down or right clicked: the session's places)
-    for (left, dest) in [(true, st.tp_back.as_deref()), (false, st.tp_forward.as_deref())] {
-        let id = Id::unique(("bars_place_arrow", left));
-        let icon = if left { "arrow-left" } else { "arrow-right" };
-        let resp = icon_slot(ui, p, icons, next(SLOT), id, icon, dest.is_some());
-        let resp = resp.on_hover_text(super::arrow_tip(left, dest, st));
-        if left {
-            demo_open(ui.ctx(), &resp, super::demo::Open::TpList);
+    let mut x = if parts.nav { rect.left() + PAD } else { rect.left() };
+    if parts.nav {
+        let mut next = |w: f32| {
+            let r = Rect::from_min_size(Pos2::new(x, top), Vec2::new(w, SLOT));
+            x += w + GAP;
+            r
+        };
+        // back / forward through the teleport history, home
+        // (held down or right clicked: the session's places)
+        for (left, dest) in [(true, st.tp_back.as_deref()), (false, st.tp_forward.as_deref())] {
+            let id = Id::unique(("bars_place_arrow", left));
+            let icon = if left { "arrow-left" } else { "arrow-right" };
+            let resp = icon_slot(ui, p, icons, next(SLOT), id, icon, dest.is_some());
+            let resp = resp.on_hover_text(super::arrow_tip(left, dest, st));
+            if left {
+                demo_open(ui.ctx(), &resp, super::demo::Open::TpList);
+            }
+            let (clicked, chosen) = super::tp_list::arrow(ui, p, &resp, st, Some((egui::RectAlign::BOTTOM_START, 10.0)));
+            if clicked && dest.is_some() {
+                action = Some(if left {
+                    BarAction::TeleportBack
+                } else {
+                    BarAction::TeleportForward
+                });
+            }
+            if chosen.is_some() {
+                action = chosen;
+            }
         }
-        let (clicked, chosen) = super::tp_list::arrow(ui, p, &resp, st, Some((egui::RectAlign::BOTTOM_START, 10.0)));
-        if clicked && dest.is_some() {
-            action = Some(if left {
-                BarAction::TeleportBack
-            } else {
-                BarAction::TeleportForward
-            });
+        let (home, go) = icon_slot_greyable(
+            ui,
+            p,
+            icons,
+            next(SLOT),
+            Id::unique("bars_place_home"),
+            "home-filled",
+            st.can_go_home,
+        );
+        let home = home.on_hover_text(aurora_i18n::tr!("common-go-home"));
+        if go {
+            action = Some(BarAction::TeleportHome);
         }
-        if chosen.is_some() {
-            action = chosen;
+        if super::home_menu(&home, p, st.can_set_home) {
+            action = Some(BarAction::SetHome);
         }
-    }
-    let (home, go) = icon_slot_greyable(
-        ui,
-        p,
-        icons,
-        next(SLOT),
-        Id::unique("bars_place_home"),
-        "home-filled",
-        st.can_go_home,
-    );
-    let home = home.on_hover_text(aurora_i18n::tr!("common-go-home"));
-    if go {
-        action = Some(BarAction::TeleportHome);
-    }
-    if super::home_menu(&home, p, st.can_set_home) {
-        action = Some(BarAction::SetHome);
-    }
-    if st.favorites.access == crate::settings::FavoritesAccess::Menu
-        && let Some(a) = super::favorites::place_button(ui, p, icons, next(super::favorites::PLACE_BUTTON_W), st.favorites)
-    {
-        action = Some(a);
+        if st.favorites.access == crate::settings::FavoritesAccess::Menu
+            && let Some(a) = super::favorites::place_button(ui, p, icons, next(super::favorites::PLACE_BUTTON_W), st.favorites)
+        {
+            action = Some(a);
+        }
     }
 
     // the place, then the star at the right end
-    let star = Rect::from_min_size(Pos2::new(rect.right() - PAD - SLOT, top), Vec2::splat(SLOT));
-    let loc = Rect::from_min_max(Pos2::new(x, top), Pos2::new(star.left() - GAP, top + SLOT));
-    if let Some(a) = place(ui, p, icons, panels, st, loc, detail) {
-        action = Some(a);
+    let star = parts
+        .star
+        .then(|| Rect::from_min_size(Pos2::new(rect.right() - PAD - SLOT, top), Vec2::splat(SLOT)));
+    let info_end = star.map_or(rect.right(), |star| star.left() - GAP);
+    if (parts.info || parts.rights) && info_end > x + 1.0 {
+        let loc = Rect::from_min_max(Pos2::new(x, top), Pos2::new(info_end, top + SLOT));
+        if let Some(a) = place_with_rights(ui, p, icons, panels, st, loc, detail, rights_detail, parts.info, parts.rights) {
+            action = Some(a);
+        }
     }
     // LLLocationInputCtrl::updateAddLandmarkButton: no star under @showloc
-    if !st.location_hidden
+    if let Some(star) = star
+        && !st.location_hidden
         && let Some(a) = star_slot(ui, p, icons, star, st)
     {
         action = Some(BarAction::LandmarkStar(a));
@@ -572,6 +651,21 @@ fn place(
     rect: Rect,
     detail: Detail,
 ) -> Option<BarAction> {
+    place_with_rights(ui, p, icons, panels, st, rect, detail, detail, true, true)
+}
+
+fn place_with_rights(
+    ui: &mut egui::Ui,
+    p: &Palette,
+    icons: &Icons,
+    panels: &mut Panels,
+    st: &StatusInfo,
+    rect: Rect,
+    detail: Detail,
+    rights_detail: Detail,
+    info: bool,
+    rights: bool,
+) -> Option<BarAction> {
     if panels.nav_edit.is_some() {
         let mut field = ui.new_child(
             egui::UiBuilder::new()
@@ -590,105 +684,125 @@ fn place(
     let cy = rect.center().y;
 
     // from the right: the rights
-    let rights_w = rights_width(ui, &st.parcel_icons, detail);
-    let rights_left = rect.right() - LOC_RIGHT - rights_w;
+    let rights_w = if rights {
+        rights_width(ui, &st.parcel_icons, rights_detail)
+    } else {
+        0.0
+    };
+    let rights_left = if rights {
+        rect.right() - LOC_RIGHT - rights_w
+    } else {
+        rect.right() - LOC_RIGHT
+    };
 
     // from the left: the badge, the parcel, the region
-    let mut x = rect.left() + LOC_LEFT;
-    let badge = Rect::from_center_size(Pos2::new(x + BADGE / 2.0, cy), Vec2::splat(BADGE));
-    crate::ui::widgets::paint_maturity_badge(&painter, p, st.maturity, badge, crate::ui::widgets::inner_radius(ui.visuals()));
-    x += BADGE + LOC_GAP;
-    let (parcel, region, position) = texts(st);
-    let region = match (detail, region.is_empty()) {
-        (Detail::Bare, _) => region,
-        (_, true) => position,
-        (_, false) => format!("{region} {position}"),
-    };
-    let room = (rights_left - BEFORE_RIGHTS - x).max(0.0);
-    let region_g = painter.layout_no_wrap(region, FontId::proportional(12.0), p.muted);
-    let parcel_room = (room - region_g.size().x - LOC_GAP).max(room.min(40.0));
-    // both on one baseline, the parcel's capitals centred in the island
-    let baseline = crate::ui::widgets::centered_baseline(&painter, parcel_font(ui.ctx()), cy);
-    // a name longer than the room ends with "…"; a web address keeps the
-    // chat links' colour and underline, and its visible part (the "…"
-    // included) opens the whole address, shown whole or cut
-    let link_color = crate::ui::colors::text(crate::ui::colors::get().chat_urls);
-    let font = parcel_font(ui.ctx());
-    let mut links: Vec<(Rect, &str)> = Vec::new();
-    let mut parcel_w = 0.0;
-    let mut left = parcel_room;
-    for (text, url) in link_runs(&parcel) {
-        if left <= 0.5 {
-            break;
+    if info {
+        let mut x = rect.left() + LOC_LEFT;
+        let badge = Rect::from_center_size(Pos2::new(x + BADGE / 2.0, cy), Vec2::splat(BADGE));
+        crate::ui::widgets::paint_maturity_badge(&painter, p, st.maturity, badge, crate::ui::widgets::inner_radius(ui.visuals()));
+        x += BADGE + LOC_GAP;
+        let (parcel, region, position) = texts(st);
+        let region = match (detail, region.is_empty()) {
+            (Detail::Bare, _) => region,
+            (_, true) => position,
+            (_, false) => format!("{region} {position}"),
+        };
+        let room = if rights {
+            (rights_left - BEFORE_RIGHTS - x).max(0.0)
+        } else {
+            (rect.right() - x).max(0.0)
+        };
+        let region_g = painter.layout_no_wrap(region, FontId::proportional(12.0), p.muted);
+        let parcel_room = (room - region_g.size().x - LOC_GAP).max(room.min(40.0));
+        // both on one baseline, the parcel's capitals centred in the island
+        let baseline = crate::ui::widgets::centered_baseline(&painter, parcel_font(ui.ctx()), cy);
+        // a name longer than the room ends with "…"; a web address keeps the
+        // chat links' colour and underline, and its visible part (the "…"
+        // included) opens the whole address, shown whole or cut
+        let link_color = crate::ui::colors::text(crate::ui::colors::get().chat_urls);
+        let font = parcel_font(ui.ctx());
+        let mut links: Vec<(Rect, &str)> = Vec::new();
+        let mut parcel_w = 0.0;
+        let mut left = parcel_room;
+        for (text, url) in link_runs(&parcel) {
+            if left <= 0.5 {
+                break;
+            }
+            let color = if url.is_some() { link_color } else { p.ink };
+            let full = painter.layout_no_wrap(text.to_owned(), font.clone(), Color32::PLACEHOLDER).size().x;
+            let fits = full <= left + 0.5;
+            let galley = run_galley(&painter, text, font.clone(), color, url.is_some(), left);
+            let w = galley.size().x;
+            crate::ui::widgets::paint_on_baseline(&painter, galley, x + parcel_w, baseline, color);
+            if let Some(url) = url {
+                let hit = Rect::from_min_size(Pos2::new(x + parcel_w, cy - SLOT / 2.0), Vec2::new(w, SLOT));
+                links.push((hit, url));
+            }
+            parcel_w += w;
+            if !fits {
+                break;
+            }
+            left -= w;
         }
-        let color = if url.is_some() { link_color } else { p.ink };
-        let full = painter.layout_no_wrap(text.to_owned(), font.clone(), Color32::PLACEHOLDER).size().x;
-        let fits = full <= left + 0.5;
-        let galley = run_galley(&painter, text, font.clone(), color, url.is_some(), left);
-        let w = galley.size().x;
-        crate::ui::widgets::paint_on_baseline(&painter, galley, x + parcel_w, baseline, color);
-        if let Some(url) = url {
-            let hit = Rect::from_min_size(Pos2::new(x + parcel_w, cy - SLOT / 2.0), Vec2::new(w, SLOT));
-            links.push((hit, url));
+        x += parcel_w + LOC_GAP;
+        let region_room = if rights {
+            (rights_left - BEFORE_RIGHTS - x).max(0.0)
+        } else {
+            (rect.right() - x).max(0.0)
+        };
+        if region_g.size().x <= region_room + 0.5 {
+            crate::ui::widgets::paint_on_baseline(&painter, region_g, x, baseline, p.muted);
         }
-        parcel_w += w;
-        if !fits {
-            break;
-        }
-        left -= w;
-    }
-    x += parcel_w + LOC_GAP;
-    let region_room = (rights_left - BEFORE_RIGHTS - x).max(0.0);
-    if region_g.size().x <= region_room + 0.5 {
-        crate::ui::widgets::paint_on_baseline(&painter, region_g, x, baseline, p.muted);
-    }
 
-    // a web address in the name opens in the browser, as the Legacy
-    // Viewer's location field does (LLUrlEntryHTTP::handleClick)
-    for (i, (hit, url)) in links.iter().enumerate() {
-        let r = ui.interact(*hit, Id::unique(("bars_place_link", i)), Sense::click());
-        if r.hovered() {
-            ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
-        }
-        if r.on_hover_text(*url).clicked() {
-            crate::ui::chat::open_web_link(ui.ctx(), url);
+        // a web address in the name opens in the browser, as the Legacy
+        // Viewer's location field does (LLUrlEntryHTTP::handleClick)
+        for (i, (hit, url)) in links.iter().enumerate() {
+            let r = ui.interact(*hit, Id::unique(("bars_place_link", i)), Sense::click());
+            if r.hovered() {
+                ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+            }
+            if r.on_hover_text(*url).clicked() {
+                crate::ui::chat::open_web_link(ui.ctx(), url);
+            }
         }
     }
 
     // the rights: each one says what it is; a click opens About Land
-    let mut rx = rights_left;
-    // (in front of them, in the room the text leaves: the shader notice)
-    if let Some(work) = crate::ui::shader_notice::in_bar(ui.ctx()) {
-        let size = Vec2::new(crate::ui::shader_notice::BAR_WIDTH, SLOT_HEIGHT);
-        let slot = Rect::from_min_size(Pos2::new(rx - RIGHT_GAP - size.x, cy - SLOT_HEIGHT / 2.0), size);
-        crate::ui::shader_notice::bar_slot(ui, p, slot, work);
-    }
-    for (i, it) in st.parcel_icons.iter().enumerate() {
-        let w = right_width(ui, it, detail);
-        let slot = Rect::from_min_size(Pos2::new(rx, cy - SLOT_HEIGHT / 2.0), Vec2::new(w, SLOT_HEIGHT));
-        rx += w + RIGHT_GAP;
-        let r = ui.interact(slot, Id::unique(("bars_place_right", i)), Sense::click());
-        if r.hovered() {
-            ui.painter()
-                .rect_filled(slot.expand(1.0), ui.visuals().window_corner_radius, p.raised);
-            ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+    if rights {
+        let mut rx = rights_left;
+        // (in front of them, in the room the text leaves: the shader notice)
+        if let Some(work) = crate::ui::shader_notice::in_bar(ui.ctx()) {
+            let size = Vec2::new(crate::ui::shader_notice::BAR_WIDTH, SLOT_HEIGHT);
+            let slot = Rect::from_min_size(Pos2::new(rx - RIGHT_GAP - size.x, cy - SLOT_HEIGHT / 2.0), size);
+            crate::ui::shader_notice::bar_slot(ui, p, slot, work);
         }
-        let col = if it.ok { p.muted_dim } else { p.danger };
-        let glyph = crate::ui::parcel_icons::glyph_rect(slot);
-        paint_icon(ui, icons, it.icon, glyph, GLYPH, col);
-        if it.strike {
-            let bg = if r.hovered() { p.raised } else { under };
-            crate::ui::parcel_icons::paint_strike(ui.painter(), glyph, bg, col);
-        }
-        if let Some(t) = right_text(it, detail) {
-            let g = ui.painter().layout_no_wrap(t, name_font(), col);
-            crate::ui::widgets::paint_ink_left(ui.painter(), g, Pos2::new(glyph.right() + RIGHT_GAP, cy), col);
-        }
-        if r.on_hover_text(aurora_i18n::tr!("ui-parcel-icons-click-about-land", value0 = it.tip.to_string()))
-            .clicked()
-        {
-            let id = crate::ui::land::window_id(panels.about_land_classic);
-            crate::ui::widgets::toggle_floater(ui.ctx(), id, &mut panels.about_land);
+        for (i, it) in st.parcel_icons.iter().enumerate() {
+            let w = right_width(ui, it, rights_detail);
+            let slot = Rect::from_min_size(Pos2::new(rx, cy - SLOT_HEIGHT / 2.0), Vec2::new(w, SLOT_HEIGHT));
+            rx += w + RIGHT_GAP;
+            let r = ui.interact(slot, Id::unique(("bars_place_right", i)), Sense::click());
+            if r.hovered() {
+                ui.painter()
+                    .rect_filled(slot.expand(1.0), ui.visuals().window_corner_radius, p.raised);
+                ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+            }
+            let col = if it.ok { p.muted_dim } else { p.danger };
+            let glyph = crate::ui::parcel_icons::glyph_rect(slot);
+            paint_icon(ui, icons, it.icon, glyph, GLYPH, col);
+            if it.strike {
+                let bg = if r.hovered() { p.raised } else { under };
+                crate::ui::parcel_icons::paint_strike(ui.painter(), glyph, bg, col);
+            }
+            if let Some(t) = right_text(it, rights_detail) {
+                let g = ui.painter().layout_no_wrap(t, name_font(), col);
+                crate::ui::widgets::paint_ink_left(ui.painter(), g, Pos2::new(glyph.right() + RIGHT_GAP, cy), col);
+            }
+            if r.on_hover_text(aurora_i18n::tr!("ui-parcel-icons-click-about-land", value0 = it.tip.to_string()))
+                .clicked()
+            {
+                let id = crate::ui::land::window_id(panels.about_land_classic);
+                crate::ui::widgets::toggle_floater(ui.ctx(), id, &mut panels.about_land);
+            }
         }
     }
 

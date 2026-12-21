@@ -244,11 +244,14 @@ moving the icons into a drawer does not disable their display preference.
 `ui/toolbar/structure.rs` owns uniquely identified gap separators, visible-group
 layout, internal dividers and the one-time migration of the complete top row.
 Dividers draw across the toolbar's cross axis without splitting its glass or
-becoming elastic gaps. `ui/bars/chrome.rs`
+becoming elastic gaps. `ui/toolbar/priority.rs` is the compiled-in priority table of controls and
+place sub-controls; `ui/bars/responsive.rs` degrades or hides the lowest
+priority leaves first (equal priorities from the bar's end) and never hides
+an essential leaf. `ui/bars/chrome.rs`
 measures live navigation, availability status, balance, clock, latency, FPS,
 traffic, media, music, volume, notification and conversation blocks,
-then renders them in toolbar slots on any edge using the original widget handlers
-and layer. Glass surfaces split at gaps; hidden blocks leave no empty groups.
+allocates their visible states for the top row and dock, then renders them in
+toolbar slots on any edge using the original widget handlers and layer. Glass surfaces split at gaps; hidden blocks leave no empty groups.
 Separator instances own a persisted minimum size and optional elasticity.
 Horizontal and vertical layouts allocate surplus to elastic gaps before button
 Fill or navigation expansion; multiple elastic gaps share it. Explicit outer

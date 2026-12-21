@@ -52,6 +52,7 @@ pub mod islands;
 pub(crate) mod location_popup;
 mod location_suggest;
 pub(crate) mod place;
+pub(crate) mod responsive;
 pub mod side;
 pub(crate) mod sizing;
 pub(crate) mod top;
@@ -3004,8 +3005,10 @@ pub fn top_bars(
                         if fps.clicked() {
                             super::widgets::toggle_floater(ui.ctx(), "perf", &mut panels.perf);
                         }
-                        audio_action = super::audio::top_controls(ui, p, icons, audio, audio_ui, media, super::audio::BAR_SLOT);
                     }
+                    // audio controls outrank the low-priority readouts hidden
+                    // around them (priority table, `ui/toolbar/priority.rs`)
+                    audio_action = super::audio::top_controls(ui, p, icons, audio, audio_ui, media, super::audio::BAR_SLOT);
                     if voice_light(ui, p, icons, st.voice.0, &st.voice.1) {
                         action = BarAction::VoicePrefs;
                     }

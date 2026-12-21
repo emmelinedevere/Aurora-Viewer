@@ -41,57 +41,8 @@ pub fn width(ui: &egui::Ui, settings: &ToolbarSettings, button: &crate::ui::skin
     )
 }
 
-/// Whether the top row of a narrow window turns compact (#2737): the bug
-/// report, the balance and all but the first system readout give way.
-fn compact_row(ctx: &egui::Context) -> bool {
-    crate::ui::bar_scale::screen(ctx).width() < 800.0
-}
-
-/// Whether the full row of `buttons` fits in `room` with the bar's own sizing
-/// rules: the composed row turns compact only while it does not (#4001). The
-/// fixed 800-point switch let the full row overflow and pushed the bell off the
-/// right edge until the width the row needed.
-fn full_row_fits(ctx: &egui::Context, buttons: &[crate::ui::skin::ToolButton], style: crate::ui::toolbar::Style, room: f32) -> bool {
-    let labelled = style.mode != crate::ui::toolbar::ButtonMode::IconsOnly;
-    let natural: Vec<f32> = buttons
-        .iter()
-        .map(|button| natural_width(ctx, button, style.mode, islands::SLOT, islands::ICON, 38.0))
-        .collect();
-    let widths = sizing::toolbar(ctx, buttons, &natural, style.sizing, labelled, room, islands::GAP, islands::SLOT);
-    let total = widths.iter().sum::<f32>() + islands::GAP * buttons.len().saturating_sub(1) as f32;
-    total <= room + 0.5
-}
-
-/// The top row without the buttons a compact row hides. The chrome blocks
-/// whose compact width is zero go too (`chrome::set_top_compact`), and the
-/// separators left at an end or beside another one with them.
-fn compact_buttons(ctx: &egui::Context, buttons: &[crate::ui::skin::ToolButton]) -> Vec<crate::ui::skin::ToolButton> {
-    let is_gap = |command: &str| crate::ui::toolbar::structure::is_separator(command);
-    let mut out: Vec<_> = buttons.iter().filter(|button| button.command != "report_bug").cloned().collect();
-    out.retain(|button| super::chrome::width(ctx, &button.command).is_none_or(|width| width > 0.0));
-    while out.first().is_some_and(|button| is_gap(&button.command)) {
-        out.remove(0);
-    }
-    while out.last().is_some_and(|button| is_gap(&button.command)) {
-        out.pop();
-    }
-    let mut gap = false;
-    out.retain(|button| {
-        if is_gap(&button.command) {
-            if gap {
-                return false;
-            }
-            gap = true;
-        } else {
-            gap = false;
-        }
-        true
-    });
-    out
-}
-
 /// The saved rects of `shown` (the row as drawn), `NOTHING` for a button the
-/// compact row left out, for the bar's drop targets.
+/// priority allocator left out, for the bar's drop targets.
 fn drop_rects(
     display: &crate::ui::toolbar::structure::Display,
     shown: &[crate::ui::skin::ToolButton],
@@ -255,15 +206,7 @@ pub fn show(
         crate::ui::toolbar::edit_mode::region(ui, p, Bar::Top, zone, buttons.is_empty());
         let target = ui.interact(zone, Id::unique("top_toolbar_background"), egui::Sense::click());
         toolbar.context(&target, p, Bar::Top, style, None, settings.locked);
-        // a narrow row keeps the wolf, the place and the first readout, and
-        // hides the bug report and the balance (#2737)
-        let compact = !classic && !base.editing && !dragging && compact_row(ui.ctx());
-        super::chrome::set_top_compact(ui.ctx(), compact);
-        let shown = if compact {
-            compact_buttons(ui.ctx(), buttons)
-        } else {
-            buttons.to_vec()
-        };
+        let shown = super::chrome::allocate_top(ui.ctx(), buttons, style, zone.width(), row.editing);
         let rects = crate::ui::scroll_area::ScrollArea::horizontal()
             .id_salt("top_toolbar_scroll")
             .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
@@ -327,7 +270,6 @@ pub fn show(
                 .inner
             })
             .inner;
-        super::chrome::set_top_compact(ui.ctx(), false);
         // Handle the destination outside the scroller: its content clip must
         // not exclude blank space or the island's padding from a menu drop.
         let drop_zone = if classic { zone } else { zone.expand(islands::PAD) };
@@ -416,21 +358,7 @@ fn composed(
         toolbar.context(&target, p, Bar::Top, style, None, settings.locked);
         let mut child = ui.new_child(egui::UiBuilder::new().max_rect(rect.shrink2(Vec2::new(islands::PAD, 0.0))));
         child.set_clip_rect(rect);
-        // a narrow row keeps the wolf, the place and the first readout, and
-        // hides the bug report and the balance (#2737). Both styles' composed
-        // rows turn compact as soon as the full row would not fit (#4001).
-        // (the compact flag must be off for the full widths to be read)
-        super::chrome::set_top_compact(ui.ctx(), false);
-        let compact = !row.editing
-            && !ToolbarUi::dragging(ui.ctx())
-            && !ToolbarUi::editing(ui.ctx())
-            && !full_row_fits(ui.ctx(), buttons, style, rect.width() - islands::PAD * 2.0);
-        super::chrome::set_top_compact(ui.ctx(), compact);
-        let shown = if compact {
-            compact_buttons(ui.ctx(), buttons)
-        } else {
-            buttons.to_vec()
-        };
+        let shown = super::chrome::allocate_top(ui.ctx(), buttons, style, rect.width() - islands::PAD * 2.0, row.editing);
         let rects = crate::ui::scroll_area::ScrollArea::horizontal()
             .id_salt("composed_top_toolbar_scroll")
             .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
@@ -489,7 +417,6 @@ fn composed(
                 .inner
             })
             .inner;
-        super::chrome::set_top_compact(ui.ctx(), false);
         let full = drop_rects(&display, &shown, &rects);
         let drop = ui.interact(rect, Id::unique("top_toolbar_drop"), egui::Sense::hover());
         toolbar.drop_bar(&drop, Bar::Top, display.original(), &full, settings.locked);
@@ -628,6 +555,31 @@ mod tests {
                     "classic {classic} width {width}: bell {bell_rect:?} clipped to {:?}",
                     response.interact_rect
                 );
+                if width == 480.0 {
+                    for command in [
+                        "bar_volume",
+                        "bar_notifications",
+                        "bar_music",
+                        "bar_media",
+                        "aurora_menu",
+                        "bar_navigation",
+                    ] {
+                        assert!(
+                            ctx.read_response(tool_button_id(command)).is_some(),
+                            "classic {classic} width {width}: top priority {command} hidden"
+                        );
+                    }
+                    assert!(
+                        ctx.read_response(tool_button_id("report_bug")).is_none(),
+                        "classic {classic} width {width}: report_bug survived its low priority"
+                    );
+                }
+                if width == 1920.0 {
+                    assert!(
+                        ctx.read_response(tool_button_id("report_bug")).is_some(),
+                        "classic {classic} width {width}: report_bug came back on a wide bar"
+                    );
+                }
             }
         }
     }
