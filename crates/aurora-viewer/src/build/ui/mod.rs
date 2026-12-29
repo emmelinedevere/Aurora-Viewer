@@ -47,6 +47,7 @@ mod compact;
 pub(crate) mod contents;
 pub(crate) mod contents_delete;
 pub(crate) mod contents_permissions;
+pub(crate) mod contents_script;
 mod contents_selection;
 mod detach;
 pub(crate) mod export;
@@ -367,6 +368,7 @@ pub struct FloaterState {
     pub planar_align: bool,
     pub bulk_perms_open: bool,
     pub bulk: contents_permissions::BulkState,
+    pub contents_script: contents_script::State,
     /// Contents items whose properties windows are open, oldest first.
     pub item_properties: Vec<item_properties::TaskProperties>,
     /// CantSelectReflectionProbe shown once.

@@ -176,6 +176,17 @@ pub fn show(ui: &mut egui::Ui, p: &Palette, tool: &mut BuildTool, world: &mut Wo
         {
             tool.reset_scripts(world);
         }
+        let insert_tip = format!(
+            "{} — {}",
+            aurora_i18n::tr!("build-ui-contents-insert-script"),
+            aurora_i18n::tr!("build-ui-contents-insert-script-tip")
+        );
+        if widgets::icon_button(ui, p, "file-import", &insert_tip, editable && single) {
+            tool.ui.contents_script.open = true;
+            tool.ui.contents_script.message.clear();
+            tool.ui.contents_script.filter.clear();
+            tool.ui.contents_script.focus = true;
+        }
         if ui
             .button(RichText::new(aurora_i18n::tr!("build-ui-contents-refresh")).size(font_size))
             .clicked()

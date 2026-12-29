@@ -4145,16 +4145,20 @@ fn demo_folder(f: Uuid, owner: Uuid) -> aurora_net::inventory::FolderContents {
     } else {
         Vec::new()
     };
+    let mut items = if f == u(1) || f == u(PHOTO_ALBUM_FOLDER) {
+        Vec::new()
+    } else {
+        items
+    };
+    if let Some(item) = crate::build::contents_script::demo::folder_item(f, owner, aurora_i18n::tr!("contents-script-demo-script")) {
+        items.push(item);
+    }
     FolderContents {
         folder_id: f,
         owner_id: owner,
         version: 2,
         folders: subfolders,
-        items: if f == u(1) || f == u(PHOTO_ALBUM_FOLDER) {
-            Vec::new()
-        } else {
-            items
-        },
+        items,
     }
 }
 
@@ -8020,6 +8024,9 @@ pub fn events() -> Vec<NetEvent> {
     }
     if crate::build::deep_perms::demo::mode().is_some() {
         ev.extend(crate::build::deep_perms::demo::events(HANDLE, height(134.5, 127.5)));
+    }
+    if crate::build::contents_script::demo::mode().is_some() {
+        ev.extend(crate::build::contents_script::demo::events(HANDLE, height(134.5, 124.5)));
     }
     // our avatar + a second one
     let mut avatars = Vec::new();

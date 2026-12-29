@@ -100,6 +100,7 @@ pub mod anim_pause;
 mod bar_click_tests;
 pub mod contents;
 pub mod contents_drop;
+pub mod contents_script;
 pub mod costs;
 mod cycle;
 pub mod deep_perms;
@@ -3400,6 +3401,7 @@ impl BuildTool {
         self.update_replacement(world, now);
         self.advance_bulk_permissions(world, now);
         self.advance_deep_permissions(world, now);
+        self.advance_contents_script(world, now);
         self.advance_link(world, now);
         self.update_material_preview(world, s);
         // "Place on surface" lives in the Edit tool of the open tools
