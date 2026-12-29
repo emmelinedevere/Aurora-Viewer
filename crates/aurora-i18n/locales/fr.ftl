@@ -18808,3 +18808,44 @@ command-search-enable-hint = Son raccourci ouvre la recherche de commandes. Un b
 command-search-menus = Afficher les menus tant que rien n’est saisi
 ui-options-opacity-command-search-override = Remplacer l’opacité de la recherche de commandes
 ui-options-opacity-command-search-override-hint = Désactivé, la recherche de commandes suit le curseur Menus. Activé, le curseur ci-dessous règle son opacité à part.
+
+
+# Contents: insert a script into object items
+build-ui-contents-insert-script = Insérer un script…
+build-ui-contents-insert-script-tip = Ajouter un script à chaque objet dans le contenu de cet objet
+contents-script-title = Insérer un script dans les objets
+contents-script-heading = Objets dans le contenu de { $name }
+contents-script-reading = Lecture du contenu des objets…
+contents-script-rezzing = Rez de { $name }…
+contents-script-adding = Ajout du script à { $name }…
+contents-script-saving = Enregistrement de { $name }…
+contents-script-cleaning = Nettoyage de { $name }…
+contents-script-finished = { $updated } mis à jour, { $already } avaient déjà le script, { $skipped } ignorés.
+contents-script-skip-no-copy = ni copie ni transfert
+contents-script-skip-no-modify = sans modification
+contents-script-skip-coalesced = plusieurs objets enregistrés ensemble
+contents-script-saved-unnamed = { $name } a été enregistré sous un autre nom ; son original a été conservé.
+contents-script-script-only = Choisissez un script.
+contents-script-script-missing = Ce script n'a pas encore d'actif.
+contents-script-script-no-copy = Ce script doit être copiable pour rester dans l'inventaire.
+contents-script-busy = Une insertion de script est déjà en cours.
+contents-script-no-container = Sélectionnez l'objet dont le contenu doit être mis à jour.
+contents-script-one-object = Sélectionnez un seul objet.
+contents-script-container-not-editable = Vous ne pouvez pas modifier le contenu de cet objet.
+contents-script-filter = Filtrer les scripts
+contents-script-no-scripts = Aucun script de l'inventaire ne correspond.
+contents-script-loading-inventory = Lecture de l'inventaire…
+contents-script-selected = Script : { $name }
+contents-script-run = Exécuter le script quand l'objet est rez
+contents-script-apply = Insérer le script
+contents-script-stop = Arrêter
+contents-script-close = Fermer
+contents-script-preview = { $eligible } objets à mettre à jour, { $skipped } ignorés.
+
+# Contents: insert script demo
+contents-script-demo-bin = Bac à scripts
+contents-script-demo-alpha = Boîte Alpha
+contents-script-demo-beta = Boîte Beta
+contents-script-demo-sealed = Boîte scellée
+contents-script-demo-script = Script de démo
+contents-script-not-accepted = Le propriétaire ou les permissions de cet objet n'acceptent pas ce script.

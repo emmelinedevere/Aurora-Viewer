@@ -204,6 +204,9 @@ impl BuildTool {
             if let Some(job) = self.ui.bulk.deep.as_ref() {
                 keep.extend(job.objects());
             }
+            if let Some(job) = self.ui.contents_script.job.as_ref() {
+                keep.extend(job.objects());
+            }
             self.contents.objects.retain(|k, _| keep.contains(k));
         }
     }

@@ -303,6 +303,11 @@ impl DemoSim {
             self.stored_group.extend(groups);
             self.contents.insert(id, (1, items));
         }
+        if id == super::contents_script::demo::id(super::contents_script::demo::BIN) && !self.contents.contains_key(&id) {
+            let (items, stored) = super::contents_script::demo::contents(id);
+            self.stored.extend(stored);
+            self.contents.insert(id, (1, items));
+        }
         if id == super::replace::demo::id(super::replace::demo::SOURCE) {
             return self.contents.entry(id).or_insert((1, Vec::new()));
         }

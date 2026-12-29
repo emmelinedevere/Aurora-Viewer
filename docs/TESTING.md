@@ -2824,6 +2824,7 @@ when unfocused") is ignored during a screenshot.
 | `AURORA_DEMO_RELEASE_KEYS=1` | A vehicle script takes the movement keys: Advanced › Release keys enabled |
 | `AURORA_DEMO_REPLACE_PRIM=1\|script` | Replacement board, script-only case |
 | `AURORA_DEMO_DEEP_PERMS=1\|run\|run-replace\|run-refuse` | Content permissions with objects inside objects: a chest of nested boxes |
+| `AURORA_DEMO_CONTENTS_SCRIPT=1\|run` | A bin of object items and a demo script for "Insert script into objects" |
 | `AURORA_DEMO_BUILD_FRAME=<n>` | Start frame of the build script |
 | `AURORA_DEMO_BUILD_FOCUS=off\|on` | Focus and camera following while editing |
 | `AURORA_DEMO_BUILD_HANDLES=<percent>` | Size of the edit handles |
@@ -4530,6 +4531,22 @@ Sustained run/feedback follow-up (2026-10-15): the human measured about 5.1 m/s 
 Smooth run follow-up (2026-10-15): the human confirms v1.10 accelerates but is jerky and excessive already at x2. Protocol 1.11 keeps continuous horizontal force with legacy llGetMass scaling, ramps the target by at most 4 m/s per second and upward mass-normalized thrust by 20 units per second, bounds integral growth to the available force and requests 50 ms run ticks. At x2 the final nominal target remains 10.26 m/s; acceleration should build gradually with no repeated launch/brake cycle. Verify on clear level ground first, then quick turns, a lower slider value, key release, jump/fall, a wall and Movelock. The options show script speed/target/state separately from viewer-measured speed: compare both to distinguish physical oscillation from display corrections; no live-grid comparison has been performed automatically. Offline evaluation uses distinct legacy/MKS masses (100 times apart), exercises cleanup and force/ramp bounds, and checks a range of deterministic braking models. This does not emulate Havok, prove smoothness on the grid or justify changing global avatar prediction. Intercepting horizontal controls is an unimplemented design candidate, not an established way to remove the simulator avatar controller.
 
 Run authority follow-up (2026-10-15): the human measured about 7 m/s at x2 with little further gain at x5 on v1.11. Protocol 1.12 restores the Firestorm llGetMassMKS force scale while retaining the explicit 4 m/s/s target ramp, 20-unit/s upward force ramp and immediate cleanup. Verify x2 (10.26 m/s nominal target) first, then x5 (25.65 m/s) on clear level ground, both after settling and while changing the slider. The options additionally show requested thrust as a percentage of the 400-unit MKS-normalized cap, the gradual target and controller resets; a separate state indicates saturation. This is requested effort, not actual acceleration. A normal key release or sharp turn also counts as a reset; repeated resets during straight continuous running are diagnostic. Three extra bounded acknowledgement fields preserve 5/10-field compatibility; malformed powers/targets/counters are rejected. Offline evaluation now divides model force by MKS mass: with the same assumed braking constants it reproduces about 7.13 m/s at both x2/x5 for v1.11, then checks target tracking or explicit saturation across gains/braking constants, slider changes and all release paths for the actual new LSL functions. The earlier legacy-mass plant model hid this loss of authority. Neither model establishes the real Havok response. Confirm smoothness, release, jump/fall, collisions and remote animations on the grid; Movelock hold/reanchor code remains unchanged.
+
+#### Insert script into objects
+
+`AURORA_DEMO_CONTENTS_SCRIPT=1` puts a bin (`99770`) in front of the avatar
+whose contents hold "Alpha Box" and "Beta Box" (full permissions) and a
+no-copy "Sealed Box"; the Inventory root holds "Demo Script". Select the bin
+(`AURORA_DEMO_BUILD=contents-ready,object:99770`,
+`AURORA_DEMO_BUILD_TAB=contents`), press Contents › "Insert script…", choose
+"Demo Script" and press "Insert script": Alpha and Beta are rezzed one at a
+time, given the script, saved back with it in their contents, and their
+temporary copies disappear; Sealed is reported skipped and left unchanged;
+no object stays in world. Pressing "Insert script" again reports both objects
+already have it. `AURORA_DEMO_CONTENTS_SCRIPT=run` picks the demo script and
+presses "Insert script" once the bin's contents and the Inventory are read.
+The window reports progress and Stop is safe; Stop deletes the copy being
+processed and leaves its original untouched.
 
 #### Objects inside objects
 

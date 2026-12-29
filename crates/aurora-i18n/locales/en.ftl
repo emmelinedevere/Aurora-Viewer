@@ -18793,3 +18793,44 @@ command-search-enable-hint = Its shortcut opens Command Search. A Command Search
 command-search-menus = Show the menus while nothing is typed
 ui-options-opacity-command-search-override = Override Command Search’s opacity
 ui-options-opacity-command-search-override-hint = Off, Command Search follows the Menus slider. On, the slider below sets its opacity alone.
+
+
+# Contents: insert a script into object items
+build-ui-contents-insert-script = Insert script…
+build-ui-contents-insert-script-tip = Add a script to every object item in this object's contents
+contents-script-title = Insert script into objects
+contents-script-heading = Object items in { $name }
+contents-script-reading = Loading object contents…
+contents-script-rezzing = Rezzing { $name }…
+contents-script-adding = Adding the script to { $name }…
+contents-script-saving = Saving { $name } back…
+contents-script-cleaning = Cleaning up { $name }…
+contents-script-finished = { $updated } updated, { $already } already had it, { $skipped } skipped.
+contents-script-skip-no-copy = no-copy or no-transfer
+contents-script-skip-no-modify = no modify
+contents-script-skip-coalesced = several objects saved as one
+contents-script-saved-unnamed = { $name } was saved under another name; its original was kept.
+contents-script-script-only = Choose a script.
+contents-script-script-missing = This script has no asset yet.
+contents-script-script-no-copy = This script needs Copy permission so it stays in Inventory.
+contents-script-busy = A script insertion is already running.
+contents-script-no-container = Select the object whose contents to update.
+contents-script-one-object = Select one object.
+contents-script-container-not-editable = You cannot modify this object's contents.
+contents-script-filter = Filter scripts
+contents-script-no-scripts = No script in Inventory matches.
+contents-script-loading-inventory = Loading Inventory…
+contents-script-selected = Script: { $name }
+contents-script-run = Run the script when the object is rezzed
+contents-script-apply = Insert script
+contents-script-stop = Stop
+contents-script-close = Close
+contents-script-preview = { $eligible } object items to update, { $skipped } skipped.
+
+# Contents: insert script demo
+contents-script-demo-bin = Script bin
+contents-script-demo-alpha = Alpha Box
+contents-script-demo-beta = Beta Box
+contents-script-demo-sealed = Sealed Box
+contents-script-demo-script = Demo Script
+contents-script-not-accepted = This object's owner or permissions do not accept this script.

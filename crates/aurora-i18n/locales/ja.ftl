@@ -18471,3 +18471,44 @@ command-search-enable-hint = ショートカットでコマンド検索を開き
 command-search-menus = 何も入力していないときにメニューを表示する
 ui-options-opacity-command-search-override = コマンド検索の不透明度を上書きする
 ui-options-opacity-command-search-override-hint = オフのとき、コマンド検索は「メニュー」のスライダーに従います。オンのとき、下のスライダーでコマンド検索だけの不透明度を設定します。
+
+
+# Contents: insert a script into object items
+build-ui-contents-insert-script = スクリプトを挿入…
+build-ui-contents-insert-script-tip = このオブジェクトの内容にあるすべてのオブジェクトにスクリプトを追加します
+contents-script-title = オブジェクトにスクリプトを挿入
+contents-script-heading = { $name } の内容内のオブジェクト
+contents-script-reading = オブジェクトの内容を読み込んでいます…
+contents-script-rezzing = { $name } を rez しています…
+contents-script-adding = { $name } にスクリプトを追加しています…
+contents-script-saving = { $name } を保存しています…
+contents-script-cleaning = { $name } を後片付けしています…
+contents-script-finished = { $updated } 件更新、{ $already } 件は既にあり、{ $skipped } 件スキップしました。
+contents-script-skip-no-copy = コピーまたは再販・譲渡不可
+contents-script-skip-no-modify = 変更不可
+contents-script-skip-coalesced = 複数オブジェクトをまとめて保存
+contents-script-saved-unnamed = { $name } は別名で保存されました。元のアイテムは保持されました。
+contents-script-script-only = スクリプトを選択してください。
+contents-script-script-missing = このスクリプトにはまだアセットがありません。
+contents-script-script-no-copy = このスクリプトはインベントリに残すためにコピー権限が必要です。
+contents-script-busy = スクリプト挿入はすでに実行中です。
+contents-script-no-container = 内容を更新するオブジェクトを選択してください。
+contents-script-one-object = オブジェクトを1つ選択してください。
+contents-script-container-not-editable = このオブジェクトの内容は変更できません。
+contents-script-filter = スクリプトを絞り込み
+contents-script-no-scripts = インベントリに一致するスクリプトはありません。
+contents-script-loading-inventory = インベントリを読み込んでいます…
+contents-script-selected = スクリプト: { $name }
+contents-script-run = オブジェクトを rez したときにスクリプトを実行
+contents-script-apply = スクリプトを挿入
+contents-script-stop = 停止
+contents-script-close = 閉じる
+contents-script-preview = 更新するオブジェクト { $eligible } 件、スキップ { $skipped } 件。
+
+# Contents: insert script demo
+contents-script-demo-bin = スクリプトビン
+contents-script-demo-alpha = アルファボックス
+contents-script-demo-beta = ベータボックス
+contents-script-demo-sealed = シールドボックス
+contents-script-demo-script = デモスクリプト
+contents-script-not-accepted = このオブジェクトの所有者または権限ではこのスクリプトを受け付けられません。
