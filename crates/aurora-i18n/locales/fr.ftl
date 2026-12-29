@@ -18826,7 +18826,6 @@ contents-script-skip-no-modify = sans modification
 contents-script-skip-coalesced = plusieurs objets enregistrés ensemble
 contents-script-saved-unnamed = { $name } a été enregistré sous un autre nom ; son original a été conservé.
 contents-script-script-only = Choisissez un script.
-contents-script-script-missing = Ce script n'a pas encore d'actif.
 contents-script-script-no-copy = Ce script doit être copiable pour rester dans l'inventaire.
 contents-script-busy = Une insertion de script est déjà en cours.
 contents-script-no-container = Sélectionnez l'objet dont le contenu doit être mis à jour.

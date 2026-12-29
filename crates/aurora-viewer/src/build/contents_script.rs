@@ -86,9 +86,6 @@ pub fn script_usable(item: &InvItem, agent: Uuid) -> Result<(), String> {
     if item.asset_type != i32::from(AT_LSL_TEXT) {
         return Err(aurora_i18n::tr!("contents-script-script-only").into());
     }
-    if item.asset_id.is_nil() {
-        return Err(aurora_i18n::tr!("contents-script-script-missing").into());
-    }
     if !super::contents_drop::copyable(item, agent) {
         return Err(aurora_i18n::tr!("contents-script-script-no-copy").into());
     }

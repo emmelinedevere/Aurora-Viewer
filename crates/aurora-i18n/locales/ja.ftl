@@ -18489,7 +18489,6 @@ contents-script-skip-no-modify = 変更不可
 contents-script-skip-coalesced = 複数オブジェクトをまとめて保存
 contents-script-saved-unnamed = { $name } は別名で保存されました。元のアイテムは保持されました。
 contents-script-script-only = スクリプトを選択してください。
-contents-script-script-missing = このスクリプトにはまだアセットがありません。
 contents-script-script-no-copy = このスクリプトはインベントリに残すためにコピー権限が必要です。
 contents-script-busy = スクリプト挿入はすでに実行中です。
 contents-script-no-container = 内容を更新するオブジェクトを選択してください。
