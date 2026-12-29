@@ -675,6 +675,15 @@ impl Job {
                     .map(|inv| inv.items.iter().any(|i| self.script_matches(i)))
                     .unwrap_or(false);
                 if !present {
+                    // The listing can predate the simulator applying RezScript
+                    // (the request and the uploaded task update race). Ask
+                    // again until the script appears in the listing.
+                    if self.poll(now) {
+                        tool.contents_changed(id);
+                        if let Some(idx) = world.objects.index_of_uuid(&id) {
+                            tool.request_contents(world, idx, true);
+                        }
+                    }
                     return Ok(None);
                 }
                 tool.props.remove(&id);
