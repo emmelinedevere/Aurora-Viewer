@@ -18622,7 +18622,6 @@ contents-script-skip-no-modify = no modify
 contents-script-skip-coalesced = several objects saved as one
 contents-script-saved-unnamed = { $name } was saved under another name; its original was kept.
 contents-script-script-only = Choose a script.
-contents-script-script-missing = This script has no asset yet.
 contents-script-script-no-copy = This script needs Copy permission so it stays in Inventory.
 contents-script-busy = A script insertion is already running.
 contents-script-no-container = Select the object whose contents to update.

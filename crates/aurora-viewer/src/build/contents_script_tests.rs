@@ -66,11 +66,12 @@ fn scan_lists_only_object_items() {
 }
 
 #[test]
-fn script_must_be_a_copyable_script_with_an_asset() {
-    let mut item = script(AGENT);
+fn script_must_be_a_copyable_script_even_with_a_hidden_asset() {
+    let item = script(AGENT);
     assert_eq!(script_usable(&item, AGENT), Ok(()));
-    item.asset_id = Uuid::nil();
-    assert!(script_usable(&item, AGENT).is_err());
+    let mut hidden = script(AGENT);
+    hidden.asset_id = Uuid::nil();
+    assert_eq!(script_usable(&hidden, AGENT), Ok(()), "inventory scripts can hide their asset UUID");
     let mut item = script(AGENT);
     item.asset_type = 6;
     assert!(script_usable(&item, AGENT).is_err());
@@ -366,4 +367,28 @@ fn a_save_that_replaces_the_original_in_place_keeps_one_scripted_item() {
         .filter(|i| h.sim.stored(i.item_id).is_some_and(|s| s.iter().any(|x| x.asset_type == 10)))
         .collect();
     assert_eq!(scripted.len(), 2);
+}
+
+#[test]
+fn a_script_with_a_hidden_asset_uuid_is_still_added_and_matched_by_name() {
+    let mut h = Harness::new();
+    let mut script = h.script();
+    script.asset_id = Uuid::nil();
+    let result = h.tool.start_contents_script(&h.world, &script, true);
+    assert_eq!(result, Ok(()));
+    for _ in 0..1000 {
+        if !h.tick() {
+            break;
+        }
+    }
+    let status = h.tool.ui.contents_script.status.clone();
+    assert!(status.contains("2 updated"), "{status}");
+    assert_eq!(h.rezzed_left(), 0);
+    let items = h.items();
+    for item in &items {
+        if item.name != aurora_i18n::tr!("contents-script-demo-sealed") {
+            let stored = h.sim.stored(item.item_id).expect("stored contents");
+            assert!(stored.iter().any(|i| i.asset_type == 10 && i.name == "Demo Script"), "{stored:?}");
+        }
+    }
 }
